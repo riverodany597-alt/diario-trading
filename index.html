@@ -783,6 +783,22 @@
   .set-row input[type=number]{width:90px;}
   .soft-note.sync-note{background:var(--blue-soft);border-color:var(--blue);color:var(--text);}
   .soft-note.sync-note svg{color:var(--blue);}
+  /* ---------- Sesiones ---------- */
+  .session-card{border-left:4px solid var(--blue);}
+  .session-card.pending{border-left-color:var(--amber);background-image:linear-gradient(var(--amber-soft),var(--amber-soft));}
+  .session-card.done{border-left-color:var(--green);}
+  .session-card h2{margin-bottom:4px;}
+  .sess-week{display:flex;gap:6px;margin:12px 0 4px;flex-wrap:wrap;}
+  .sess-day{width:38px;text-align:center;font-size:.72rem;color:var(--text-dim);}
+  .sess-day i{display:block;width:26px;height:26px;margin:0 auto 3px;border-radius:50%;border:2px solid var(--border);background:var(--surface-2);font-style:normal;line-height:22px;font-size:.8rem;font-weight:700;}
+  .sess-day.on i{border-color:var(--blue);}
+  .sess-day.ok i{background:var(--green);border-color:var(--green);color:var(--on-accent);}
+  .sess-day.trade i{background:var(--blue);border-color:var(--blue);color:var(--on-accent);}
+  .sess-day.miss i{border-color:var(--red);color:var(--red);}
+  .sess-day.today{color:var(--text);font-weight:700;}
+  .sess-days{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;}
+  .sess-days label{display:flex;align-items:center;gap:4px;font-size:.8rem;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:4px 8px;cursor:pointer;}
+  .sess-days input{width:15px;height:15px;min-width:0;}
 </style>
 </head>
 <body>
@@ -869,6 +885,16 @@
       <div style="flex:1;"><b>Sincroniza tu diario</b> entre el celular y el PC: entra con tu cuenta de Google.
         <div class="btn-row" style="justify-content:flex-start;margin-top:8px;"><button type="button" class="btn" id="btn-banner-signin" style="padding:6px 12px;font-size:.82rem;">Entrar con Google</button><button type="button" class="btn secondary" id="btn-banner-later" style="padding:6px 12px;font-size:.82rem;">Ahora no</button></div>
       </div>
+    </div>
+    <div class="card session-card" id="session-card">
+      <h2>Mi sesión de hoy</h2>
+      <p class="sub" id="session-status" style="margin:0;"></p>
+      <div class="sess-week" id="sess-week"></div>
+      <div class="btn-row" style="justify-content:flex-start;margin-top:8px;">
+        <button type="button" class="btn secondary" id="btn-sess-nosetup">Analicé: no hubo setup</button>
+        <button type="button" class="btn" id="btn-sess-traded">Operé: registrarla</button>
+      </div>
+      <p class="calc-lot-hint" id="session-month" style="margin-top:8px;"></p>
     </div>
     <details class="plan-reminder" id="plan-reminder" open>
       <summary>Mi plan en 5 líneas</summary>
@@ -1352,12 +1378,13 @@
       <div class="goal-form">
         <div class="field"><label for="goal-kind">Tipo de meta</label>
           <select id="goal-kind">
+            <option value="sessions">Sesiones serias de análisis</option>
             <option value="checklist">Operaciones siguiendo el checklist</option>
             <option value="process">Operaciones con proceso 4 o 5</option>
             <option value="rest">Días esperando mi setup</option>
             <option value="manual">Mi propia meta (la cuento yo)</option>
           </select></div>
-        <div class="field"><label for="goal-target">Objetivo</label><input type="number" id="goal-target" min="1" max="999" value="20"></div>
+        <div class="field"><label for="goal-target">Objetivo</label><input type="number" id="goal-target" min="1" max="999" value="16"></div>
         <div class="field full" id="goal-text-wrap" hidden><label for="goal-text">¿Cuál es tu meta?</label><input type="text" id="goal-text" maxlength="60" placeholder="Ej: Leer mi plan antes de cada operación"></div>
       </div>
       <div class="btn-row" style="justify-content:flex-start;"><button type="button" class="btn" id="btn-goal-add">Agregar meta</button></div>
@@ -1437,7 +1464,7 @@
   }
 
   /* ---------------- Ajustes y temas ---------------- */
-  var SETTINGS_DEFAULTS = {theme:'dark', pauseSecs:60, riskUsd:'', maxRiskUsd:25, hourStart:12, hourEnd:23, reminders:true, miniDraw:true, planOpen:true,
+  var SETTINGS_DEFAULTS = {theme:'dark', pauseSecs:60, riskUsd:'', maxRiskUsd:25, hourStart:19, hourEnd:21, sessionDays:[1,2,3,4], reminders:true, miniDraw:true, planOpen:true,
     phraseSL:'Mi stop loss lo puse con la cabeza fría, antes de entrar. Moverlo por miedo es cambiar mi plan por una emoción.',
     phraseClose:'Mi plan ya dice dónde salgo. Si cierro ahora por ansiedad, no estoy operando mi estrategia: estoy huyendo del nervio.'};
   var settingsSections = [];
@@ -2296,6 +2323,7 @@
       hw.hidden = false;
     } else { hw.hidden = true; }
     if(typeof renderReviewNote === 'function') renderReviewNote();
+    if(typeof renderSession === 'function') renderSession();
   }
   setInterval(renderWarnings, 30000);
   qs('#in-fecha').addEventListener('input', renderWarnings);
@@ -2362,6 +2390,7 @@
       '<div class="set-row"><label for="set-pause">Pausa cuando el semáforo se pone verde</label><select id="set-pause" data-set="pauseSecs" data-num="1">' + ps + '</select></div>' +
       '<div class="set-row"><label for="set-hs">Mis horas buenas (hora Colombia)</label><span><select id="set-hs" data-set="hourStart" data-num="1" aria-label="Desde">' + hourOpts(settings.hourStart) + '</select> a <select id="set-he" data-set="hourEnd" data-num="1" aria-label="Hasta">' + hourOpts(settings.hourEnd) + '</select></span></div>' +
       '<div class="set-row"><label for="set-maxrisk">Máximo que acepto perder por operación (USD)</label><input type="number" min="1" step="1" id="set-maxrisk" data-set="maxRiskUsd" data-num="1" value="' + (maxRisk() || '') + '"></div>' +
+      '<div style="margin-top:8px;font-size:.84rem;">Mis días de sesión</div><div class="sess-days">' + [1,2,3,4,5,6,0].map(function(d){ return '<label><input type="checkbox" data-day="' + d + '"' + (sessDays().indexOf(d) > -1 ? ' checked' : '') + '>' + DAY_SHORT[d] + '</label>'; }).join('') + '</div>' +
       '<label class="set-check"><span>Avisos de horario y de "ya operaste hoy"</span><input type="checkbox" data-set="reminders"' + (settings.reminders !== false ? ' checked' : '') + '></label>' +
       '<label class="set-check"><span>Dibujitos en el checklist</span><input type="checkbox" data-set="miniDraw"' + (settings.miniDraw !== false ? ' checked' : '') + '></label></div>';
   }
@@ -2373,6 +2402,14 @@
   }
   qs('#settings-extra').addEventListener('change', function(e){
     var t = e.target, k = t.getAttribute && t.getAttribute('data-set');
+    if(t.getAttribute && t.getAttribute('data-day') !== null){
+      var d = parseInt(t.getAttribute('data-day'), 10), cur = sessDays().slice();
+      if(t.checked){ if(cur.indexOf(d) < 0) cur.push(d); } else { cur = cur.filter(function(x){ return x !== d; }); }
+      settings.sessionDays = cur.sort();
+      saveSettings();
+      refreshBeforeUI();
+      return;
+    }
     if(!k) return;
     var v = t.type === 'checkbox' ? t.checked : (t.getAttribute('data-num') ? parseInt(t.value, 10) : t.value);
     settings[k] = v;
@@ -2386,6 +2423,7 @@
     renderTraffic();
     renderWarnings();
     renderRiskLot();
+    if(typeof renderSession === 'function') renderSession();
   }
 
   /* ---------------- Durante v2: cronómetro, impulsos, respiración, bitácora ---------------- */
@@ -2721,6 +2759,8 @@
     }
     safeSet('tj_rest', restDays);
     renderRest();
+    renderSession();
+    if(typeof renderPlanExtras === 'function') renderPlanExtras();
     if(typeof renderStats === 'function') renderStats();
   });
 
@@ -2735,7 +2775,7 @@
       'REGLAS DE SIEMPRE',
       '- Una sola operación por día. Si gano, bien; si pierdo, lo acepto y vuelvo mañana.',
       '- Sin noticias fuertes. Si no analicé con calma y compromiso, ese día no opero.',
-      '- Mis horas: prefiero la sesión de Asia (desde las 7pm Colombia). Horario configurado: ' + fmtHour(a) + ' a ' + fmtHour(b) + '.',
+      '- Mis sesiones: ' + daysLabel() + ' de ' + fmtHour(a) + ' a ' + fmtHour(b) + ' (sesión de Asia, hora Colombia). Fuera de esos días y horas no abro el gráfico.',
       '',
       '1. CONTEXTO (1H)',
       '- Tendencia clara: máximos y mínimos cada vez más altos (alcista) o más bajos (bajista).',
@@ -2760,6 +2800,7 @@
       '',
       '6. GESTIÓN',
       '- No muevo el SL durante las próximas 30 operaciones.',
+      '- Si entro, dejo el SL y el TP puestos y no los muevo hasta mañana (aunque me vaya a dormir).',
       '- Si siento ganas de mover el SL o cerrar por miedo, respiro 30 segundos y releo este plan.',
       '',
       '7. RIESGO',
@@ -2775,7 +2816,7 @@
     'Barrida válida = mecha afuera y cierre adentro. Si cierra con cuerpo afuera, no opero.',
     'Entro solo al cierre de la vela de confirmación en el FVG. SL tras la barrida, TP 1:2.',
     'Máximo $25 por operación (procurando menos). Reviso: 0.03, no 0.3.',
-    'No muevo el SL. Si pierdo, cierro la plataforma por hoy.'
+    'Si entro, dejo SL y TP puestos y no los muevo hasta mañana.'
   ].join('\n');
   function reloadPlanState(){
     planShort = safeGet('tj_plan_short', '');
@@ -2824,6 +2865,7 @@
 
   // Metas
   var GOAL_KINDS = {
+    sessions:{label:'sesiones serias de análisis', def:16},
     checklist:{label:'operaciones siguiendo el checklist', def:20},
     process:{label:'operaciones con proceso 4 o 5', def:10},
     rest:{label:'días esperando mi setup', def:10},
@@ -2834,6 +2876,7 @@
     if(g.kind === 'checklist') return histSafe().filter(function(t){ return String(t.fecha) >= since && isDisciplined(t); }).length;
     if(g.kind === 'process') return histSafe().filter(function(t){ return String(t.fecha) >= since && t.processRating >= 4; }).length;
     if(g.kind === 'rest') return restDays.filter(function(r){ return r.fecha >= since; }).length;
+    if(g.kind === 'sessions') return sessionDates().filter(function(f){ return f >= since; }).length;
     return Math.max(0, g.count || 0);
   }
   function goalTitle(g){ return g.kind === 'manual' ? (g.text || 'Mi meta') : (g.target + ' ' + GOAL_KINDS[g.kind].label); }
@@ -2938,6 +2981,103 @@
     renderGoals();
     renderReview();
     renderReviewNote();
+  }
+
+  /* ---------------- Sesiones de análisis ---------------- */
+  var DAY_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  var DAY_LONG = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  function sessDays(){ var d = settings.sessionDays; return Array.isArray(d) ? d.map(Number) : [1, 2, 3, 4]; }
+  function daysLabel(){
+    var d = sessDays().slice().sort(function(a, b){ return ((a + 6) % 7) - ((b + 6) % 7); });
+    if(!d.length) return 'sin días fijos';
+    var idx = d.map(function(x){ return (x + 6) % 7; });
+    var consecutive = idx.every(function(v, i){ return i === 0 || v === idx[i - 1] + 1; });
+    if(consecutive && d.length > 2) return DAY_LONG[d[0]] + ' a ' + DAY_LONG[d[d.length - 1]];
+    return d.map(function(x){ return DAY_LONG[x]; }).join(', ');
+  }
+  function sessionDates(){
+    var set = {};
+    restDays.forEach(function(r){ if(r && r.fecha) set[r.fecha] = 1; });
+    histSafe().forEach(function(t){ if(t && t.fecha) set[String(t.fecha)] = 1; });
+    return Object.keys(set).sort();
+  }
+  function sessionOf(fecha){
+    if(histSafe().some(function(t){ return String(t.fecha) === fecha; })) return 'trade';
+    if(restDays.some(function(r){ return r.fecha === fecha; })) return 'nosetup';
+    return '';
+  }
+  function renderSession(){
+    var card = qs('#session-card');
+    if(!card) return;
+    var now = new Date(), today = localDateISO(now), dow = now.getDay();
+    var isDay = sessDays().indexOf(dow) > -1;
+    var st = sessionOf(today);
+    var a = parseInt(settings.hourStart, 10), b = parseInt(settings.hourEnd, 10);
+    if(isNaN(a)) a = 19; if(isNaN(b)) b = 21;
+    var mins = colombiaMinutes(now), started = mins >= a * 60;
+    var txt;
+    if(st === 'trade') txt = '✓ Hoy operaste. Sesión registrada. Si la operación sigue abierta, deja SL y TP como están hasta mañana.';
+    else if(st === 'nosetup') txt = '✓ Hoy analizaste y no hubo setup. Sesión registrada: esperar también es operar bien.';
+    else if(isDay && !started) txt = 'Hoy toca sesión de ' + fmtHour(a) + ' a ' + fmtHour(b) + '. Llega con tu máximo y mínimo de 1H ya marcados.';
+    else if(isDay) txt = 'Hoy toca sesión (' + fmtHour(a) + ' a ' + fmtHour(b) + '). Al terminar, marca cómo te fue.';
+    else txt = 'Hoy no te toca sesión (tus días: ' + daysLabel() + '). Descansa del gráfico.';
+    qs('#session-status').textContent = txt;
+    card.className = 'card session-card' + (st ? ' done' : (isDay && started && settings.reminders !== false ? ' pending' : ''));
+    var bNo = qs('#btn-sess-nosetup'), bTr = qs('#btn-sess-traded');
+    bNo.textContent = st === 'nosetup' ? 'Quitar registro de hoy' : 'Analicé: no hubo setup';
+    bNo.disabled = st === 'trade';
+    bTr.hidden = st === 'trade';
+    // semana actual (lunes a domingo)
+    var mon = new Date(now); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+    var html = '';
+    for(var i = 0; i < 7; i++){
+      var d = new Date(mon); d.setDate(mon.getDate() + i);
+      var f = localDateISO(d), dd = d.getDay(), on = sessDays().indexOf(dd) > -1, so = sessionOf(f);
+      var cls = 'sess-day' + (on ? ' on' : '') + (so === 'trade' ? ' trade' : (so === 'nosetup' ? ' ok' : '')) + (f === today ? ' today' : '');
+      if(on && !so && f < today) cls += ' miss';
+      var mark = so === 'trade' ? '$' : (so === 'nosetup' ? '✓' : (on && f < today ? '·' : ''));
+      html += '<div class="' + cls + '" title="' + DAY_LONG[dd] + '"><i>' + mark + '</i>' + DAY_SHORT[dd] + '</div>';
+    }
+    qs('#sess-week').innerHTML = html;
+    var ym = today.slice(0, 7);
+    var month = sessionDates().filter(function(x){ return x.slice(0, 7) === ym; }).length;
+    var withTrade = sessionDates().filter(function(x){ return x.slice(0, 7) === ym && sessionOf(x) === 'trade'; }).length;
+    qs('#session-month').textContent = 'Este mes: ' + month + ' sesión' + (month === 1 ? '' : 'es') + ' registrada' + (month === 1 ? '' : 's') + (withTrade ? ' (' + withTrade + ' con operación)' : '') + '. ✓ = sin setup · $ = operaste · punto = no la marcaste.';
+  }
+  qs('#btn-sess-nosetup').addEventListener('click', function(){ qs('#btn-rest').click(); });
+  qs('#btn-sess-traded').addEventListener('click', function(){
+    showToast('Llena tus datos aquí y guárdala en "Después": tu sesión se marca sola');
+    var el = qs('#in-entrada');
+    if(el){ try{ el.scrollIntoView({behavior:'smooth', block:'center'}); }catch(e){ el.scrollIntoView(); } setTimeout(function(){ try{ el.focus(); }catch(e){} }, 400); }
+  });
+  setInterval(renderSession, 60000);
+
+  // Ajuste único: horario 7–9 pm, meta de sesiones y regla de entrada tarde
+  function migrateSessions(){
+    if(localStorageHas('tj_mig_sessions')) return;
+    try{ window.localStorage.setItem('tj_mig_sessions', '1'); }catch(e){}
+    var changed = false;
+    if(!localStorageHas('tj_settings')) return;  // usuario nuevo: ya usa los valores por defecto
+    settings.hourStart = 19; settings.hourEnd = 21;
+    if(!Array.isArray(settings.sessionDays)) settings.sessionDays = [1, 2, 3, 4];
+    saveSettings(); changed = true;
+    if(!goals.some(function(g){ return g.kind === 'sessions'; })){
+      goals = goals.filter(function(g){ return !(g.kind === 'checklist' && goalCurrent(g) === 0); });
+      goals.push({id:Date.now(), kind:'sessions', target:16, text:'', since:localDateISO().slice(0, 8) + '01', count:0});
+      saveGoals();
+    }
+    var plan = safeGet('tj_plan', '');
+    if(typeof plan === 'string' && plan.trim() && plan.indexOf('hasta mañana') < 0){
+      plan = plan.replace(/\s*$/, '') + '\n\nMIS SESIONES:\n- ' + daysLabel().charAt(0).toUpperCase() + daysLabel().slice(1) + ', de 7 a 9 pm (sesión de Asia). Fuera de esos días y horas no abro el gráfico.\n\nREGLA DE ENTRADA TARDE:\n- Si entro, dejo el SL y el TP puestos y no los muevo hasta mañana (aunque me vaya a dormir).';
+      safeSet('tj_plan', plan);
+      var ip = qs('#in-plan'); if(ip) ip.value = plan;
+    }
+    if(typeof planShort === 'string' && planShort.indexOf('Si quiero mover el SL o cerrar por miedo, respiro 30 s.') > -1){
+      planShort = planShort.replace('Si quiero mover el SL o cerrar por miedo, respiro 30 s.', 'Si entro, dejo SL y TP puestos y no los muevo hasta mañana.');
+      safeSet('tj_plan_short', planShort);
+      var ips = qs('#in-plan-short'); if(ips) ips.value = planShort;
+    }
+    if(changed) setTimeout(function(){ showToast('Actualicé tu horario (7 a 9 pm), tu meta de sesiones y tu plan ✓'); }, 1200);
   }
 
   /* ---------------- Image capture ---------------- */
@@ -5403,7 +5543,9 @@
   renderEditBanner();
   renderPracticeScore();
   loadNewScenario();
+  migrateSessions();
   refreshBeforeUI();
+  renderPlanExtras();
   renderCloudStatus();
   cloudInit();
 })();
